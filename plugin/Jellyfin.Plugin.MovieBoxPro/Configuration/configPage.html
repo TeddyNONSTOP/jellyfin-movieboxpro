@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>MovieBoxPro</title>
+</head>
+<body>
+<div id="MovieBoxProConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <div class="sectionTitleContainer flex align-items-center">
+                <h2 class="sectionTitle">MovieBoxPro</h2>
+            </div>
+            <p class="fieldDescription">
+                This plugin puts MovieBoxPro movies and TV shows into Jellyfin. Nothing is downloaded: each title only gets a
+                small pointer file (<code>.strm</code>) with one line. When a player requests the title, Jellyfin asks
+                MovieBoxPro for a fresh stream link and plays it. Every player that supports Jellyfin can play the titles.
+            </p>
+
+            <div class="sectionTitleContainer flex align-items-center" style="margin-top:1.5em">
+                <h2 class="sectionTitle">1. Connect your MovieBoxPro account</h2>
+            </div>
+
+            <div class="paperList">
+                <div class="listItem">
+                    <div class="listItemBody">
+                        <h3 id="connStatus" class="listItemBodyText">Not connected</h3>
+                        <div id="connDetail" class="secondary listItemBodyText"></div>
+                    </div>
+                </div>
+            </div>
+
+            <p class="fieldDescription">
+                Press <b>Get login code</b>. Then enter the code in the MovieBoxPro app or website (device login).
+                After you approve it, press <b>Check login</b>.
+            </p>
+
+            <div class="buttonContainer" style="margin-top:1em">
+                <button is="emby-button" type="button" id="btnGetCode" class="raised block emby-button">
+                    <span>Get login code</span>
+                </button>
+            </div>
+
+            <div id="codeBox" class="inputContainer" style="display:none;margin-top:1em">
+                <label class="inputLabel inputLabelUnfocused" for="loginCode">Login code</label>
+                <input id="loginCode" type="text" is="emby-input" autocomplete="off" />
+                <div class="fieldDescription">Enter this code in the MovieBoxPro app, then press Check login.</div>
+            </div>
+
+            <div class="buttonContainer" style="margin-top:1em">
+                <button is="emby-button" type="button" id="btnCheckLogin" class="raised block emby-button" style="display:none">
+                    <span>Check login</span>
+                </button>
+                <button is="emby-button" type="button" id="btnLogout" class="raised block emby-button" style="display:none;margin-top:.5em">
+                    <span>Disconnect</span>
+                </button>
+            </div>
+
+            <div id="actionMessage" class="fieldDescription" style="margin-top:1em"></div>
+
+            <div class="sectionTitleContainer flex align-items-center" style="margin-top:2em">
+                <h2 class="sectionTitle">2. Library and sync settings</h2>
+            </div>
+
+            <form id="configForm" onsubmit="return false;">
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="libraryPath">Library folder</label>
+                    <input id="libraryPath" type="text" is="emby-input" />
+                    <div class="fieldDescription">
+                        The plugin writes <code>Movies</code> and <code>Shows</code> folders here. In Jellyfin, add this
+                        folder as one library: content type <b>Mixed Movies and Shows</b>, name <b>MovieBoxPro</b>
+                        (<span id="libraryPathHint">the library folder</span>). MovieBoxPro then appears as its own
+                        section with a <b>Movies</b> folder and a <b>Shows</b> folder. You can also add
+                        <code>Movies</code> and <code>Shows</code> as two separate libraries instead.
+                    </div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="serverBaseUrl">Jellyfin address for players</label>
+                    <input id="serverBaseUrl" type="text" is="emby-input" />
+                    <div class="fieldDescription">
+                        The address your players use to reach this Jellyfin server, for example
+                        <code>http://192.168.1.10:8096</code>. Do not use <code>localhost</code> here unless Jellyfin and
+                        the player run on the same device. The address is written into the <code>.strm</code> files.
+                    </div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="pagesPerList">List pages to sync (movies and TV shows)</label>
+                    <input id="pagesPerList" type="number" min="0" max="20" step="1" is="emby-input" />
+                    <div class="fieldDescription">
+                        Each page has 24 movies or TV shows. Featured rows from the MovieBoxPro home feed are always included.
+                        More pages take longer to sync.
+                    </div>
+                </div>
+
+                <div class="checkboxList">
+                    <label class="emby-checkbox-label">
+                        <input id="syncMovies" type="checkbox" is="emby-checkbox" />
+                        <span>Sync movies</span>
+                    </label>
+                    <label class="emby-checkbox-label">
+                        <input id="syncShows" type="checkbox" is="emby-checkbox" />
+                        <span>Sync TV shows</span>
+                    </label>
+                    <label class="emby-checkbox-label">
+                        <input id="fetchDetails" type="checkbox" is="emby-checkbox" />
+                        <span>Fetch full details for each title (descriptions, genres, ratings)</span>
+                    </label>
+                    <label class="emby-checkbox-label">
+                        <input id="refreshLibrary" type="checkbox" is="emby-checkbox" />
+                        <span>Scan the Jellyfin library after each sync</span>
+                    </label>
+                </div>
+
+                <div class="buttonContainer" style="margin-top:1em">
+                    <button is="emby-button" type="button" id="btnSave" class="raised button-submit block emby-button">
+                        <span>Save settings</span>
+                    </button>
+                </div>
+            </form>
+
+            <div class="sectionTitleContainer flex align-items-center" style="margin-top:2em">
+                <h2 class="sectionTitle">3. Sync now</h2>
+            </div>
+
+            <p class="fieldDescription">
+                The sync runs in the background. A scheduled task also syncs every 6 hours. After the files are written,
+                Jellyfin scans the libraries (if that option is on) and the titles show up in every Jellyfin player.
+            </p>
+
+            <div class="buttonContainer" style="margin-top:1em">
+                <button is="emby-button" type="button" id="btnSync" class="raised block emby-button">
+                    <span>Sync now</span>
+                </button>
+            </div>
+
+            <div id="syncStatus" class="fieldDescription" style="margin-top:1em"></div>
+
+            <div class="sectionTitleContainer flex align-items-center" style="margin-top:2em">
+                <h2 class="sectionTitle">4. Search and add a title</h2>
+            </div>
+
+            <p class="fieldDescription">
+                Type the name of a movie or TV show and press <b>Search</b> to look in the whole MovieBoxPro catalogue.
+                Press <b>Add</b> to put a title into your library. It then shows up in the MovieBoxPro section and the
+                normal Jellyfin search finds it. Titles added this way stay in your library after later syncs.
+            </p>
+
+            <div class="inputContainer">
+                <label class="inputLabel inputLabelUnfocused" for="searchQuery">Title name</label>
+                <input id="searchQuery" type="text" is="emby-input" autocomplete="off" />
+            </div>
+
+            <div class="buttonContainer" style="margin-top:.5em">
+                <button is="emby-button" type="button" id="btnSearch" class="raised block emby-button">
+                    <span>Search</span>
+                </button>
+            </div>
+
+            <div id="searchMessage" class="fieldDescription" style="margin-top:1em"></div>
+            <div id="searchResults" class="paperList" style="margin-top:.5em"></div>
+            <div class="buttonContainer" style="margin-top:.5em">
+                <button is="emby-button" type="button" id="btnMore" class="raised block emby-button" style="display:none">
+                    <span>Show more results</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            var pluginId = 'd4f0a2c1-8e5b-4c2d-9a77-1b3c6e5d9f10';
+            var statusTimer = null;
+
+            function el(id) {
+                return document.getElementById(id);
+            }
+
+            function setMessage(text) {
+                el('actionMessage').textContent = text || '';
+            }
+
+            function setBusy(button, busy) {
+                button.disabled = busy;
+            }
+
+            function api(method, path) {
+                return ApiClient.ajax({
+                    type: method,
+                    url: ApiClient.getUrl(path),
+                    dataType: 'json'
+                });
+            }
+
+            function errorText(err) {
+                if (!err) {
+                    return 'Something went wrong.';
+                }
+                if (typeof err === 'string') {
+                    return err;
+                }
+                if (err.message) {
+                    return err.message;
+                }
+                return 'The server did not accept the request.';
+            }
+
+            function renderStatus(status) {
+                if (status.connected) {
+                    el('connStatus').textContent = 'Connected' + (status.username ? ' as ' + status.username : '');
+                    el('connDetail').textContent = 'Stream links are fetched on demand from MovieBoxPro.';
+                    el('btnLogout').style.display = '';
+                } else {
+                    el('connStatus').textContent = 'Not connected';
+                    el('connDetail').textContent = 'Log in to MovieBoxPro to sync titles.';
+                    el('btnLogout').style.display = 'none';
+                }
+
+                if (status.libraryPath) {
+                    el('libraryPathHint').textContent = status.libraryPath;
+                }
+
+                var syncText = '';
+                if (status.isSyncing) {
+                    syncText = (status.syncMessage || 'Syncing...') + ' ' + Math.round(status.syncProgress || 0) + '%';
+                    el('btnSync').disabled = true;
+                } else {
+                    el('btnSync').disabled = !status.connected;
+                    if (status.lastSyncMessage) {
+                        if (status.lastSyncMessage.indexOf('Sync failed') === 0 || !status.lastSyncUtc) {
+                            syncText = status.lastSyncMessage;
+                        } else {
+                            syncText = 'Last sync: ' + new Date(status.lastSyncUtc).toLocaleString() + ' - ' + status.lastSyncMessage;
+                        }
+                    }
+                }
+                el('syncStatus').textContent = syncText;
+                el('btnSearch').disabled = !status.connected;
+            }
+
+            var searchPage = 0;
+            var searchQuery = '';
+
+            function setSearchMessage(text) {
+                el('searchMessage').textContent = text || '';
+            }
+
+            function searchRow(item) {
+                var row = document.createElement('div');
+                row.className = 'listItem';
+                var body = document.createElement('div');
+                body.className = 'listItemBody';
+                var title = document.createElement('h3');
+                title.className = 'listItemBodyText';
+                title.textContent = (item.title || 'Untitled') + (item.year > 1800 ? ' (' + item.year + ')' : '');
+                var sub = document.createElement('div');
+                sub.className = 'secondary listItemBodyText';
+                sub.textContent = (item.boxType === 2 ? 'TV show' : 'Movie') + (item.rating > 0 ? ' - IMDb ' + item.rating : '');
+                body.appendChild(title);
+                body.appendChild(sub);
+
+                var action = document.createElement('button');
+                action.setAttribute('is', 'emby-button');
+                action.type = 'button';
+                action.className = 'raised emby-button';
+                if (item.inLibrary) {
+                    action.textContent = 'In library';
+                    action.disabled = true;
+                } else {
+                    action.textContent = 'Add';
+                    action.addEventListener('click', function () {
+                        addTitle(item, action);
+                    });
+                }
+
+                row.appendChild(body);
+                row.appendChild(action);
+                return row;
+            }
+
+            function renderResults(items, append) {
+                var list = el('searchResults');
+                if (!append) {
+                    list.innerHTML = '';
+                }
+                items.forEach(function (item) {
+                    list.appendChild(searchRow(item));
+                });
+            }
+
+            function addTitle(item, button) {
+                button.disabled = true;
+                button.textContent = 'Adding...';
+                setSearchMessage('Adding "' + (item.title || '') + '"...');
+                var url = 'MovieBoxPro/Search/Add?id=' + item.id + '&boxType=' + item.boxType
+                    + '&title=' + encodeURIComponent(item.title || '') + '&year=' + (item.year || 0);
+                api('POST', url).then(function (result) {
+                    setSearchMessage(result.message || '');
+                    button.textContent = (result.added || result.alreadyExists) ? 'In library' : 'Add';
+                    if (!result.added && !result.alreadyExists) {
+                        button.disabled = false;
+                    }
+                }).catch(function (err) {
+                    button.textContent = 'Add';
+                    button.disabled = false;
+                    setSearchMessage('Could not add the title: ' + errorText(err));
+                });
+            }
+
+            function runSearch(append) {
+                if (!append) {
+                    searchQuery = el('searchQuery').value.trim();
+                    if (!searchQuery) {
+                        setSearchMessage('Type a title name first.');
+                        return;
+                    }
+                    searchPage = 1;
+                    el('searchResults').innerHTML = '';
+                    el('btnMore').style.display = 'none';
+                    setSearchMessage('Searching...');
+                } else {
+                    searchPage++;
+                    setSearchMessage('Searching...');
+                }
+
+                api('GET', 'MovieBoxPro/Search?query=' + encodeURIComponent(searchQuery) + '&page=' + searchPage).then(function (result) {
+                    var items = result.items || [];
+                    renderResults(items, append);
+                    el('btnMore').style.display = result.hasMore ? '' : 'none';
+                    if (append) {
+                        setSearchMessage('');
+                    } else {
+                        setSearchMessage(items.length ? '' : 'No titles found on MovieBoxPro for "' + searchQuery + '".');
+                    }
+                }).catch(function (err) {
+                    setSearchMessage('Search failed: ' + errorText(err));
+                });
+            }
+
+            el('btnSearch').addEventListener('click', function () {
+                runSearch(false);
+            });
+
+            el('btnMore').addEventListener('click', function () {
+                runSearch(true);
+            });
+
+            el('searchQuery').addEventListener('keydown', function (event) {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    runSearch(false);
+                }
+            });
+
+            function loadStatus() {
+                return api('GET', 'MovieBoxPro/Status').then(function (status) {
+                    renderStatus(status);
+                    if (status.isSyncing) {
+                        startPolling();
+                    } else {
+                        stopPolling();
+                    }
+                    return status;
+                });
+            }
+
+            function startPolling() {
+                if (statusTimer) {
+                    return;
+                }
+                statusTimer = setInterval(function () {
+                    loadStatus().catch(function () { /* ignore temporary errors */ });
+                }, 2500);
+            }
+
+            function stopPolling() {
+                if (statusTimer) {
+                    clearInterval(statusTimer);
+                    statusTimer = null;
+                }
+            }
+
+            function loadConfig() {
+                return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    el('libraryPath').value = config.LibraryPath || '';
+                    el('serverBaseUrl').value = config.ServerBaseUrl || '';
+                    el('pagesPerList').value = config.PagesPerList === undefined ? 1 : config.PagesPerList;
+                    el('syncMovies').checked = config.SyncMovies !== false;
+                    el('syncShows').checked = config.SyncShows !== false;
+                    el('fetchDetails').checked = config.FetchDetails !== false;
+                    el('refreshLibrary').checked = config.RefreshLibrary !== false;
+                    return config;
+                });
+            }
+
+            function saveConfig() {
+                return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    config.LibraryPath = el('libraryPath').value.trim();
+                    config.ServerBaseUrl = el('serverBaseUrl').value.trim();
+                    var pages = parseInt(el('pagesPerList').value, 10);
+                    config.PagesPerList = isNaN(pages) ? 1 : Math.max(0, Math.min(20, pages));
+                    config.SyncMovies = el('syncMovies').checked;
+                    config.SyncShows = el('syncShows').checked;
+                    config.FetchDetails = el('fetchDetails').checked;
+                    config.RefreshLibrary = el('refreshLibrary').checked;
+                    return ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
+                        if (window.Dashboard && Dashboard.processPluginConfigurationUpdateResult) {
+                            Dashboard.processPluginConfigurationUpdateResult(result);
+                        }
+                        return result;
+                    });
+                });
+            }
+
+            el('btnGetCode').addEventListener('click', function () {
+                var button = el('btnGetCode');
+                setBusy(button, true);
+                setMessage('Requesting a login code...');
+                api('POST', 'MovieBoxPro/Login/Code').then(function (result) {
+                    el('loginCode').value = result.code || '';
+                    el('codeBox').style.display = '';
+                    el('btnCheckLogin').style.display = '';
+                    setMessage(result.message || 'Enter the code in the MovieBoxPro app, then press Check login.');
+                }).catch(function (err) {
+                    setMessage('Could not get a login code: ' + errorText(err));
+                }).then(function () {
+                    setBusy(button, false);
+                });
+            });
+
+            el('btnCheckLogin').addEventListener('click', function () {
+                var button = el('btnCheckLogin');
+                var code = el('loginCode').value.trim();
+                if (!code) {
+                    setMessage('Press Get login code first.');
+                    return;
+                }
+                setBusy(button, true);
+                setMessage('Checking login...');
+                api('POST', 'MovieBoxPro/Login/Check?code=' + encodeURIComponent(code)).then(function (result) {
+                    setMessage(result.message || '');
+                    if (result.connected) {
+                        el('codeBox').style.display = 'none';
+                        el('btnCheckLogin').style.display = 'none';
+                        return loadStatus();
+                    }
+                    return null;
+                }).catch(function (err) {
+                    setMessage('Login check failed: ' + errorText(err));
+                }).then(function () {
+                    setBusy(button, false);
+                });
+            });
+
+            el('btnLogout').addEventListener('click', function () {
+                setMessage('Disconnecting...');
+                api('POST', 'MovieBoxPro/Logout').then(function (result) {
+                    setMessage(result.message || 'Disconnected.');
+                    return loadStatus();
+                }).catch(function (err) {
+                    setMessage('Could not disconnect: ' + errorText(err));
+                });
+            });
+
+            el('btnSave').addEventListener('click', function () {
+                var button = el('btnSave');
+                setBusy(button, true);
+                setMessage('Saving...');
+                saveConfig().then(function () {
+                    setMessage('Settings saved.');
+                    return loadStatus();
+                }).catch(function (err) {
+                    setMessage('Could not save the settings: ' + errorText(err));
+                }).then(function () {
+                    setBusy(button, false);
+                });
+            });
+
+            el('btnSync').addEventListener('click', function () {
+                setMessage('Saving settings...');
+                saveConfig().then(function () {
+                    setMessage('Starting sync...');
+                    return api('POST', 'MovieBoxPro/Sync');
+                }).then(function (result) {
+                    setMessage(result.message || '');
+                    return loadStatus();
+                }).catch(function (err) {
+                    setMessage('Could not start the sync: ' + errorText(err));
+                });
+            });
+
+            loadConfig().then(function () {
+                return loadStatus();
+            }).catch(function (err) {
+                setMessage('Could not load the settings: ' + errorText(err));
+            });
+
+            window.addEventListener('pagehide', stopPolling);
+        })();
+    </script>
+</div>
+</body>
+</html>

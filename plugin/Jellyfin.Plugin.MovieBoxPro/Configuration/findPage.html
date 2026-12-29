@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MovieBoxPro search</title>
+    <style>
+        :root { color-scheme: dark; }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: #101010;
+            color: #eee;
+            font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-size: 16px;
+        }
+        main { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+        h1 { font-size: 22px; font-weight: 600; margin: 8px 0 4px; }
+        p.hint { color: #aaa; margin: 0 0 16px; font-size: 14px; line-height: 1.4; }
+        form { display: flex; gap: 8px; }
+        input[type=search] {
+            flex: 1;
+            min-width: 0;
+            padding: 12px 14px;
+            border: 1px solid #444;
+            border-radius: 6px;
+            background: #1c1c1c;
+            color: #eee;
+            font-size: 16px;
+        }
+        input[type=search]:focus { outline: 2px solid #00a4dc; outline-offset: -1px; }
+        button {
+            padding: 12px 18px;
+            border: 0;
+            border-radius: 6px;
+            background: #00a4dc;
+            color: #fff;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        button:disabled { opacity: .55; cursor: default; }
+        button.add { background: #2a2a2a; border: 1px solid #00a4dc; color: #7fdcff; min-width: 96px; }
+        button.add:disabled { background: transparent; border-color: #444; color: #999; }
+        #message { min-height: 22px; margin: 14px 2px; color: #bbb; font-size: 14px; }
+        #message.error { color: #ff8a80; }
+        ul { list-style: none; margin: 0; padding: 0; }
+        li {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 0;
+            border-top: 1px solid #262626;
+        }
+        li img {
+            width: 46px;
+            height: 68px;
+            object-fit: cover;
+            border-radius: 4px;
+            background: #1c1c1c;
+            flex: none;
+        }
+        li img.hidden { display: none; }
+        .info { flex: 1; min-width: 0; }
+        .title { font-weight: 600; overflow-wrap: anywhere; }
+        .sub { color: #aaa; font-size: 13px; margin-top: 3px; }
+        #moreWrap { text-align: center; margin-top: 18px; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>MovieBoxPro search</h1>
+    <p class="hint">Type the name of a movie or TV show and press Search. Press Add to put a title into your Jellyfin library. It shows up in the MovieBoxPro section after the library scan.</p>
+    <form id="f" autocomplete="off">
+        <input id="q" type="search" placeholder="Title name" aria-label="Title name">
+        <button id="go" type="submit">Search</button>
+    </form>
+    <div id="message" role="status"></div>
+    <ul id="results"></ul>
+    <div id="moreWrap"></div>
+</main>
+<script>
+    (function () {
+        var key = new URLSearchParams(location.search).get('k') || '';
+        var base = location.pathname.replace(/\/+$/, '');
+        var page = 0;
+        var query = '';
+        var msg = document.getElementById('message');
+        var list = document.getElementById('results');
+        var moreWrap = document.getElementById('moreWrap');
+        var go = document.getElementById('go');
+
+        function withKey(params) {
+            return params + '&k=' + encodeURIComponent(key);
+        }
+
+        function setMessage(text, isError) {
+            msg.textContent = text || '';
+            msg.className = isError ? 'error' : '';
+        }
+
+        function request(method, url) {
+            return fetch(url, { method: method }).then(function (r) {
+                return r.text().then(function (body) {
+                    var data = null;
+                    try { data = JSON.parse(body); } catch (e) { data = null; }
+                    if (!r.ok) {
+                        throw new Error((data && data.message) || ('The server answered with status ' + r.status + '.'));
+                    }
+                    return data || {};
+                });
+            });
+        }
+
+        function addTitle(item, button) {
+            button.disabled = true;
+            button.textContent = 'Adding...';
+            setMessage('Adding "' + (item.title || '') + '"...');
+            var url = base + '/Add?' + withKey('id=' + item.id + '&boxType=' + item.boxType
+                + '&title=' + encodeURIComponent(item.title || '') + '&year=' + (item.year || 0));
+            request('POST', url).then(function (result) {
+                setMessage(result.message || '');
+                button.textContent = (result.added || result.alreadyExists) ? 'In library' : 'Add';
+                if (!result.added && !result.alreadyExists) {
+                    button.disabled = false;
+                }
+            }).catch(function (err) {
+                button.textContent = 'Add';
+                button.disabled = false;
+                setMessage('Could not add the title: ' + err.message, true);
+            });
+        }
+
+        function row(item) {
+            var li = document.createElement('li');
+            if (item.poster && /^https?:\/\//.test(item.poster)) {
+                var img = document.createElement('img');
+                img.loading = 'lazy';
+                img.alt = '';
+                img.addEventListener('error', function () { img.className = 'hidden'; });
+                img.src = item.poster;
+                li.appendChild(img);
+            }
+
+            var info = document.createElement('div');
+            info.className = 'info';
+            var title = document.createElement('div');
+            title.className = 'title';
+            title.textContent = (item.title || 'Untitled') + (item.year > 1800 ? ' (' + item.year + ')' : '');
+            var sub = document.createElement('div');
+            sub.className = 'sub';
+            sub.textContent = (item.boxType === 2 ? 'TV show' : 'Movie') + (item.rating > 0 ? ' - IMDb ' + item.rating : '');
+            info.appendChild(title);
+            info.appendChild(sub);
+            li.appendChild(info);
+
+            var action = document.createElement('button');
+            action.type = 'button';
+            action.className = 'add';
+            if (item.inLibrary) {
+                action.textContent = 'In library';
+                action.disabled = true;
+            } else {
+                action.textContent = 'Add';
+                action.addEventListener('click', function () { addTitle(item, action); });
+            }
+
+            li.appendChild(action);
+            return li;
+        }
+
+        function run(append) {
+            if (!append) {
+                query = document.getElementById('q').value.trim();
+                if (!query) {
+                    setMessage('Type a title name first.', true);
+                    return;
+                }
+                page = 1;
+                list.textContent = '';
+                moreWrap.textContent = '';
+                setMessage('Searching...');
+            } else {
+                page++;
+                setMessage('Searching...');
+            }
+
+            go.disabled = true;
+            request('GET', base + '/Search?' + withKey('query=' + encodeURIComponent(query) + '&page=' + page)).then(function (result) {
+                var items = result.items || [];
+                items.forEach(function (item) { list.appendChild(row(item)); });
+                moreWrap.textContent = '';
+                if (result.hasMore) {
+                    var more = document.createElement('button');
+                    more.type = 'button';
+                    more.textContent = 'Show more results';
+                    more.addEventListener('click', function () { run(true); });
+                    moreWrap.appendChild(more);
+                }
+                setMessage(items.length || append ? '' : 'No titles found on MovieBoxPro for "' + query + '".', !items.length && !append);
+            }).catch(function (err) {
+                if (append) {
+                    page--;
+                }
+                setMessage('Search failed: ' + err.message, true);
+            }).then(function () {
+                go.disabled = false;
+            });
+        }
+
+        document.getElementById('f').addEventListener('submit', function (event) {
+            event.preventDefault();
+            run(false);
+        });
+    })();
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Build output
+plugin/dist/
+plugin/*.zip
+web-patch/dist/
+**/bin/
+**/obj/
+node_modules/
+
+# Local tools and archives
+*.tar.gz
+*.user
+.vs/
+.vscode/

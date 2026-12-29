@@ -1,0 +1,14 @@
+{
+  "guid": "d4f0a2c1-8e5b-4c2d-9a77-1b3c6e5d9f10",
+  "name": "MovieBoxPro",
+  "version": "1.0.0.0",
+  "targetAbi": "12.4.0.0",
+  "description": "Syncs MovieBoxPro movies and TV shows into Jellyfin libraries so every Jellyfin player can play them.",
+  "overview": "Connects a MovieBoxPro account to Jellyfin. Movies and TV shows are written as .strm files with metadata and artwork into two folders (Movies and Shows). Stream links are requested from MovieBoxPro on demand when a player starts playback.",
+  "owner": "local",
+  "category": "General",
+  "changelog": "1.0.0.0 - First version. Device code login, movie and TV sync, on-demand stream redirect.",
+  "status": "Active",
+  "autoUpdate": false,
+  "assemblies": []
+}
